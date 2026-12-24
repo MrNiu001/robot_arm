@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# 本地私密配置（WiFi 账号等），模板见 firmware/secrets.example.py
+firmware/secrets.py
+
+# 设备上生成的运行期数据
+config.json
+poses.json
+
+# 固件与生成物：MicroPython 固件 .bin 从 micropython.org 下载；
+# www/*.gz 由 tools/build_web.py 在部署时自动生成
+*.bin
+firmware/www/*.gz
+
+# 日志
+*.log
+.mpremote/

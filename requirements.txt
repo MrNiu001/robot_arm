@@ -1,0 +1,4 @@
+# 电脑端工具（板子上不运行）
+esptool>=4.5      # 烧录 MicroPython 固件
+mpremote>=1.20    # 部署代码、REPL、文件管理
+pyserial>=3.5    # deploy.py 检查串口占用

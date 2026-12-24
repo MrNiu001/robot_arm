@@ -1,0 +1,139 @@
+{
+  "version": "2.0.0",
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "PYTHONIOENCODING": "utf-8",
+      "PYTHONUTF8": "1"
+    }
+  },
+  "tasks": [
+    {
+      "label": "部署到板子（默认任务 Ctrl+Shift+B）",
+      "detail": "把 firmware/ 整目录同步到 ESP32-C3 并重启，等价于 python tools\\deploy.py",
+      "type": "process",
+      "command": "python",
+      "args": [
+        "tools\\deploy.py",
+        "--port",
+        "${input:port}"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "1 烧录 MicroPython 固件（先擦除，仅首次/换固件）",
+      "detail": "esptool 擦除整片 flash 后写入 .bin；需要板子进入下载模式",
+      "type": "process",
+      "command": "python",
+      "args": [
+        "tools\\flash.py",
+        "--port",
+        "${input:port}",
+        "--firmware",
+        "${input:firmware}"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "2 打开 REPL（看板子日志，Ctrl-] 退出）",
+      "type": "process",
+      "command": "python",
+      "args": [
+        "tools\\repl.py",
+        "--port",
+        "${input:port}"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true,
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "3 查看板子上的文件",
+      "type": "process",
+      "command": "python",
+      "args": [
+        "-m",
+        "mpremote",
+        "connect",
+        "${input:port}",
+        "fs",
+        "ls",
+        ":"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "4 跑单元测试（PC 上，不连板子）",
+      "type": "process",
+      "command": "python",
+      "args": [
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-v"
+      ],
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "5 PC 仿真预览（不接硬件）",
+      "detail": "起一个本地 HTTP 服务，浏览器打开 http://127.0.0.1:8080",
+      "type": "process",
+      "command": "python",
+      "args": [
+        "tools\\preview.py",
+        "--port",
+        "8080"
+      ],
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "port",
+      "type": "promptString",
+      "description": "ESP32-C3 串口号（设备管理器里看 CH340/CH343/CP210x 那个，例：COM8）",
+      "default": "COM8"
+    },
+    {
+      "id": "firmware",
+      "type": "promptString",
+      "description": "MicroPython 固件 .bin 的完整路径（从 micropython.org 下载 ESP32_GENERIC_C3）",
+      "default": "ESP32_GENERIC_C3-v1.28.0.bin"
+    }
+  ]
+}

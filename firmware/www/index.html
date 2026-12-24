@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0e1417">
+<title>机械臂控制台</title>
+<link rel="stylesheet" href="/style.css?v=6">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="dot" id="linkDot"></span>
+    <strong>机械臂控制台</strong>
+  </div>
+  <div class="meta"><span id="ipText">--</span><span id="modeTag" class="tag">连接中</span></div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="ctl">控制</button>
+  <button class="tab" data-tab="pose">姿态</button>
+  <button class="tab" data-tab="calib">校准</button>
+  <button class="tab" data-tab="sys">状态</button>
+</nav>
+
+<main>
+  <!-- ===================== 控制 ===================== -->
+  <section id="tab-ctl" class="panel active">
+    <div class="card">
+      <div class="card-head">
+        <h3>关节</h3>
+        <div class="seg" id="speedSeg">
+          <button data-speed="1500">慢</button>
+          <button data-speed="800" class="on">中</button>
+          <button data-speed="350">快</button>
+        </div>
+      </div>
+      <div id="jointList" class="joint-list"><!-- JS 生成 --></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>夹爪</h3><span class="val" id="gripVal">--</span></div>
+      <input class="range grip" id="gripRange" type="range" min="0" max="100" step="1" value="35">
+      <div class="btn-row">
+        <button class="btn" id="gripOpen">张开</button>
+        <button class="btn" id="gripClose">闭合</button>
+      </div>
+    </div>
+
+    <div class="card action-card">
+      <div class="btn-row">
+        <button class="btn primary" id="btnHome">回中</button>
+        <button class="btn danger" id="btnEstop">急停</button>
+        <button class="btn ghost" id="btnResume">恢复</button>
+      </div>
+      <p class="hint">急停会立即切断全部 PWM 输出，机械臂卸力（不会自动保持姿态）。恢复后按当前角度重新上电。</p>
+    </div>
+  </section>
+
+  <!-- ===================== 姿态 ===================== -->
+  <section id="tab-pose" class="panel">
+    <div class="card">
+      <div class="card-head"><h3>保存当前姿态</h3></div>
+      <div class="input-row">
+        <input id="poseName" type="text" maxlength="16" placeholder="例如 PICK-A">
+        <button class="btn primary" id="btnSavePose">保存</button>
+      </div>
+      <p class="hint">姿态写入板载 flash（poses.json），断电不丢。</p>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>已存姿态</h3><span class="val" id="poseCount">0</span></div>
+      <div id="poseList" class="pose-list"></div>
+    </div>
+  </section>
+
+  <!-- ===================== 校准 ===================== -->
+  <section id="tab-calib" class="panel">
+    <div class="card">
+      <div class="card-head"><h3>单轴微调</h3></div>
+      <p class="hint">先把机械臂摆到"机械上应该竖直/水平"的姿态，再逐轴微调 offset 到读数与实际一致。改动先只存在内存，点"写入 flash"才持久化。</p>
+      <div id="calibList" class="calib-list"></div>
+      <button class="btn primary wide" id="btnSaveCfg">写入 flash</button>
+    </div>
+  </section>
+
+  <!-- ===================== 状态 ===================== -->
+  <section id="tab-sys" class="panel">
+    <div class="card">
+      <div class="card-head"><h3>侧视姿态</h3><span class="val" id="cartText">--</span></div>
+      <canvas id="armCanvas" width="600" height="520"></canvas>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>系统</h3></div>
+      <dl class="kv" id="sysList"></dl>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+<script src="/app.js?v=6"></script>
+<script>
+/* 前端自检：app.js 没跑起来（最常见原因是板子只发出了一部分 app.js，浏览器报语法错误，
+   页面就"只有壳、没滑块"）时，自动重新加载 app.js，最多再试 3 次；
+   全部失败才提示，并再取一次 app.js 把"实际收到多少字节"打出来。
+   app.js 开头有"已启动则直接返回"的保护，重复加载不会初始化两次。 */
+(function () {
+  window.__armErr = null;
+  window.addEventListener("error", function (e) {
+    if (!window.__armErr) {
+      window.__armErr = (e && e.message) ? e.message : "脚本加载失败";
+    }
+  });
+  var tries = 0;
+  var waits = [4000, 3000, 3000, 3000];
+  function tag() { return document.getElementById("modeTag"); }
+  function box() { return document.getElementById("jointList"); }
+  function retry() {
+    if (window.__armBooted) return;
+    tries += 1;
+    if (tries <= 3) {
+      if (tag()) { tag().className = "tag"; tag().textContent = "脚本加载中 " + tries + "/3"; }
+      var s = document.createElement("script");
+      s.src = "/app.js?v=6&r=" + Date.now();
+      document.body.appendChild(s);
+      setTimeout(retry, waits[tries]);
+      return;
+    }
+    if (tag()) { tag().className = "tag stop"; tag().textContent = "脚本未加载"; }
+    var why = window.__armErr ? ("错误：" + window.__armErr) : "未收到 app.js";
+    if (box()) {
+      box().innerHTML = '<p class="hint" style="margin:0">前端脚本没加载成功（' + why +
+        '），正在检查…</p>';
+    }
+    fetch("/app.js?v=6&probe=" + Date.now()).then(function (r) { return r.text(); }).then(function (t) {
+      var msg = "检查：收到 app.js " + t.length + " 字节" +
+        (t.length > 15000 ? "，内容完整，请下拉刷新页面。" : "，不完整，板子发送中断，请靠近路由器后刷新。");
+      if (box()) {
+        box().innerHTML = '<p class="hint" style="margin:0">前端脚本没加载成功：' + msg + '</p>';
+      }
+    }).catch(function (e) {
+      if (box()) {
+        box().innerHTML = '<p class="hint" style="margin:0">前端脚本没加载成功，且再次获取 app.js 也失败：' +
+          e.message + '（请给板子重新上电）</p>';
+      }
+    });
+  }
+  setTimeout(retry, waits[0]);
+})();
+</script>
+</body>
+</html>
